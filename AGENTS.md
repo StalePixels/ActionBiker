@@ -1,0 +1,127 @@
+# ActionBiker
+
+A NEX program for the ZX Spectrum Next, written in C for z88dk with zsdcc. It uses
+the framework at `lib/gitinit2gameshit` (the `sp_` functions).
+
+## Where to read
+
+- The framework's `README.md`, then `docs/tools.md` and `docs/getting-started.md`.
+- One doc per library folder in the framework's `docs/`. Read a folder's doc
+  before you call its functions: it gives each function's arguments, the MMU
+  slots and registers it changes, the library functions it calls, and where it
+  may be linked.
+
+## How this project is built
+
+- `Makefile` is the hand-written build. It includes `banks.mk`.
+- `banks.mk` belongs to `sp.py`. Do not edit it; run `sp.py` to change it.
+- `src/main.lst` lists the files compiled into main memory. Each bank has
+  `src/<bank>/<bank>.lst`. Paths in a `.lst` are relative to the `.lst`.
+  A line `@path.lst` takes in another list; `sp.py lib add` writes one for a
+  library function with a list of its own (the framework's docs/tools.md).
+- `make` builds `build/debug/ActionBiker.nex`. `make release` builds `build/release/ActionBiker.nex`,
+  with zsdcc's slower, deeper register allocator search. Each type builds only
+  what changed in its own folder: change type without `make clean`.
+
+## Use sp.py, not hand edits
+
+`sp.py` is `lib/gitinit2gameshit/tools/sp.py`. Run it from this directory.
+
+- `sp.py bank add NAME NUMBER` makes a 16K bank and adds it to `banks.mk`.
+  `sp.py bank add NAME PAGE --page` makes an 8K page instead.
+- `sp.py bank list` shows main memory and the banks, with their files.
+- `sp.py lib add FUNCTION BANK` adds a library function, and every library
+  function it calls, to a list. `BANK` is a bank name, a bank number, a page
+  name, or `main`. Read its warnings: they quote the doc rules about where the
+  function may be linked.
+- `sp.py core set VERSION` states the core version the project requires, for
+  example 3.03.03. A framework folder that needs a newer core stops the build.
+- `sp.py check` compiles every framework file.
+- `sp.py size` lists the bytes that each bank and page uses and has free, after
+  a build. With a bank or page name, or `main`, it lists what is in it.
+- `sp.py trk compile SONG.spm --out FILE` compiles a song for the music player,
+  the framework's `tracker` folder (`docs/tracker.md`).
+
+Your own `.c` files go in the `.lst` of the bank, or of main memory, where they
+belong. Code in a bank runs at 0xC000; call it from main memory with `sp_far16`
+or `sp_far16_ptr`. Code in a page runs at 0xC000 too; call it with `sp_far8` or
+`sp_far8_ptr` (see the framework's `docs/mem.md`).
+
+## The original game
+
+The program reads its graphics and data from the original files on the SD card.
+
+**Nothing of the original goes into git, the NEX or a release zip**: no code, no
+data, no picture made from it. `.gitignore` covers the original files and the
+finished PNGs. Masks and palettes are tracked.
+
+- `game.cfg` has the original files, their size and CRC32, the server, the
+  start-up screen's text and colours, and the place of the loading screen.
+  `tools/config.py` checks it and writes `src/config.h`.
+- `src/spooge.h` has the memory plan, the results and the start-up.
+- `src/disk/disk.h` is the interface for the game: load a group of pictures and
+  its data, load a palette, find a picture, read any bytes of an original file.
+- `gfx/pictures.json` has the tables of the pictures and the data.
+  `tools/pack.py` writes `src/disk/pics.h` and `src/disk/regions.h` from it.
+  `gfx/README.md` describes the tables, the masks and `tools/masks.py`.
+- `spooge.mk` has the build rules for all of these. The `Makefile` includes it.
+
+Do not edit `src/config.h`, `src/disk/pics.h` or `src/disk/regions.h`: `make`
+writes them. A change to the tables can change the numbers in them.
+
+The pages `boot` (40) and `disk` (41) run at 0xC000. Main memory calls them with
+`sp_far8` and `sp_far8_ptr`, and a request or a file name for them is in main
+memory. The start-up runs with interrupts off. `src/boot/net.lst` has the
+network functions, and `make` leaves it out when no file has an `nbn_path`.
+
+RAM from page 48 up is the game's. `gfx/pictures.json` gives out the pages that
+the original's data and pictures use; `src/spooge.h` has the ones below.
+
+## How this game works
+
+It is an engine for the player's file, and not the original's code in C. Read `docs/map.md` first: it has the rules of the original.
+
+| Path | What it is |
+|---|---|
+| `src/game/start.c` | what is needed once: the groups, the palettes, the characters of the ROM, and the pictures of the tape that show while they load |
+| `src/game/machine.c`, `sound.asm` | main memory: the time, the interrupts, the notes, the keys, the bytes of the original, and the way into the bank of the drawing |
+| `src/game/town.c`, `ring.asm` | main memory: a cell of the town on the ring |
+| `src/game/pages.h` | the pages of the game. All are below 96, so it runs on a Next with 1 MB |
+| `src/rules/` | bank `rules` (16). `rules.c` is a round of the game, `flow.c` the menu, the houses and the ends. `state.c` has the state, in main memory |
+| `src/rules/cost.h` | the original's time for each part of its work. `test/rules/rules.py --fit` writes it |
+| `src/view/` | bank `view` (17): `view.c` the window and the rooms, `panel.c` the panel, `sprites.c` the bike and the traffic, `window.asm` the DMA |
+| `src/view/ramps.h` | palette indexes that the program uses. `tools/art/palette.py` writes it |
+| `tools/map/` | `items.py` writes `map.json` and `gfx/pictures.json`: change the program, not the files. `check.py` decodes the map |
+| `tools/art/` | the programs that paint. `all.sh` runs them all and makes the masks. `sheet.py` puts pictures beside the original's |
+
+### The rules
+
+`src/rules/` is portable C. It changes the state, never draws, and calls only what `rules.h` lists. With `HOST` it compiles on a PC, where `test/rules/` compares its state with the original's in each tick. A change of the rules must keep that equal.
+
+Take the address of a cell with `cell(x, y)`. Written out with a field of a struct, zsdcc loses the high byte of `y << 7`.
+
+### Time
+
+The original has no clock: each part of its work takes its time. The rules count that work with `COST`, and `spend()` lets the time go by with a picture for each frame. When the program is late it leaves out a picture and not time. The work of a round of traffic is spread over the time of the round, with `part()`, so that no picture is late. After a wait that does not use `spend()`, set `seen` to `frames`.
+
+### The picture
+
+- The town is drawn in a ring of 256 x 256 pixels, pages 86 to 93. Cell (x, y) of the map is at (8x, 8y) modulo 256. Only the cells that come into the window are drawn. A cell that changes in the map shows when the original would show it.
+- For each frame the window of 144 x 144 pixels is copied by DMA from the ring, or from the room, to the buffer of Layer 2 that is not shown. Then the parts of the panel that this buffer has old are drawn.
+- `slide_t` is a place on its way, in 1/16 of a pixel. The rules move by cells. The window, the bike and the traffic go there in the time that the last moves took.
+- The bike and the traffic are 4-bit sprites, and all patterns are in pattern memory from the start. Group 0 of the sprite palette is the bike, 1 to 6 are the colours of the traffic, 7 is the bike under water.
+- Indexes 0 to 127 of Layer 2 are for the window only. The second palette has them inverted, for the shock.
+- Cells that the bike cannot go on are painted as paving, and the road is darker.
+
+### The sound
+
+Each change of the speaker is timed by CTC channel 0. The rules put notes in a ring and go on, and the time of the original's sound goes to `cost`.
+
+### Memory windows
+
+During the game MMU0 and MMU1 are windows for pages, and MMU2 and MMU3 have the map of the town, pages 24 and 25. So there is no ROM, and no file call is possible after `game_load`. A function maps the window that it uses and does not put it back. The interrupts use neither.
+
+### Where it is not the original
+
+- Control 4, a Fuller box, reads the Next's joystick.
+- The advertisement and the title of the tape show for some seconds each. A key ends the first two pictures.
