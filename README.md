@@ -8,6 +8,16 @@ Its start-up is that of [SPO/OGE](https://github.com/StalePixels/SPOOGE).
 
 You need the original game as `ACTBIKER.TAP`. The program reads its map, pictures, texts and tunes from that file, and has none of them itself.
 
+## Get the game
+
+The game is on SPUN, the Next's package manager: [Action Biker Enhancer](https://spun.nextbestnetwork.com/catalogue/b8ll18). On a Next with SPUN:
+
+```
+.spun get b8ll18
+```
+
+Or download the [zip](https://spun.nextbestnetwork.com/catalogue/b8ll18/download) and copy its files to a folder on the SD card. The game's page is [www.stalepixels.com/dev/spooge/action_biker](https://www.stalepixels.com/dev/spooge/action_biker/).
+
 ## Play
 
 Put `ActionBiker.nex` in a folder on the SD card and start it from the NextZXOS Browser. If `ACTBIKER.TAP` is not in the same folder, the program downloads it once, over WiFi.
